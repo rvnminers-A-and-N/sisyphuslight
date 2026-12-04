@@ -90,7 +90,7 @@ async function main() {
     const svcKey = crypto.randomBytes(32).toString("hex");
     const svcPub = require("../lib/nostr.js").publicKey(svcKey);
     const common = `chain=${chain}\nnetwork=regtest\nrpc_url=${rpcUrl}\nrpc_user=u\nrpc_password=p\nrelay=${relay.url}\n`;
-    fs.writeFileSync(path.join(dir, "swapservice.config"), common + `lndendpoint=${lnSvc.url}\nmacaroon=abcd\nfee_type=percentage\nfee=1\nswapservice_id_key=${svcKey}\npoll_ms=1000\nstatus_file=${path.join(dir, "swapservice-status.json")}\n`);
+    fs.writeFileSync(path.join(dir, "swapservice.config"), common + `lndendpoint=${lnSvc.url}\nmacaroon=abcd\nfee_type=percentage\nfee=1\nswapservice_id_key=${svcKey}\npoll_ms=1000\nstatus_file=${path.join(dir, "swapservice-status.json")}\n` + (ending === "tamper" ? "test_tamper=1\n" : ""));
     const sellerDir = path.join(dir, "seller");
     fs.mkdirSync(sellerDir);
     const sellerConf = common + `lndendpoint=${lnSeller.url}\nsellermac=abcd\nmin_amount=1\nmax_amount=100\n` + (mode === "asset" ? `asset_name=${ASSET}\nasset_min_amount=1\nasset_max_amount=50\nasset_evr_bundle_amount=2\n` : "") + `max_aggregate_exposure_evr=1000\nseller_id_key=random\nlease_state_file=seller-lease-state.json\nswapservice_keys=${svcPub}\nmax_paired_swapservices=1\nallow_ephemeral_swapservice=no\nheartbeat_file=seller-heartbeat.json\npoll_scale=0.05\n`;
@@ -111,7 +111,27 @@ async function main() {
       const hash = require("../buyer/bolt11.js").decode(pr).tags.find((t) => t.tagName === "payment_hash").data;
       return waitFor("buyer payment", async () => { const r = await (await fetch(lnBuyer.url + "/test/payment/" + hash)).json(); return r.state === "IN_FLIGHT" ? undefined : r; }, 15 * 60 * 1000, 500);
     };
-    const r = await buy({ chain, network: "regtest", relays: [relay.url], rpc, pay, address: buyerAddr, amount: mode === "asset" ? 5 : 10, asset: mode === "asset" ? ASSET : "", mine, log: (m) => log("buyer: " + m), skipSweep: ending === "refund" });
+    if (ending === "mismatch") {
+      // a take that names the other chain is refused before any invoice
+      const other = chain === "ravencoin" ? "evrmore" : "ravencoin";
+      let err = null;
+      await buy({ chain, network: "regtest", relays: [relay.url], rpc, pay, address: buyerAddr, amount: 10, asset: "", claimChain: other, log: (m) => log("buyer: " + m) }).catch((e) => (err = e));
+      if (!err || !/wrong network/.test(err.message)) throw new Error("a take for " + other + " was not refused: " + (err && err.message));
+      log(`PASS ${chain} mismatch: ${err.message}`);
+      return;
+    }
+    const r = await buy({ chain, network: "regtest", relays: [relay.url], rpc, pay, address: buyerAddr, amount: mode === "asset" ? 5 : 10, asset: mode === "asset" ? ASSET : "", mine, log: (m) => log("buyer: " + m), skipSweep: ending === "refund" || ending === "tamper" });
+    if (ending === "tamper") {
+      // the seller refuses the PSBT: nothing is funded and the buyer's payment comes back
+      const pr = await r.payment;
+      if (pr.preimage) throw new Error("the payment settled although the seller refused to sign");
+      const log2 = fs.readFileSync(path.join(dir, "swapservice.log"), "utf8");
+      if (!/seller sign_psbt: PSBT does not pay exactly/.test(log2)) throw new Error("the seller did not refuse the tampered PSBT");
+      const u = await rpc("getaddressutxos", [{ addresses: [r.htlcAddress] }]);
+      if (u.length) throw new Error("the contract was funded");
+      log(`PASS ${chain} tamper: the seller refused the PSBT, payment ${pr.error}`);
+      return;
+    }
 
     // the funding transaction pays the evrlight template, as core decodes it
     const fundTxid = r.funding || (await waitFor("funding", async () => { const u = await rpc("getaddressutxos", [{ addresses: [r.htlcAddress] }]); if (!u.length) await mine(1); return u.length && u[0].txid; }, 120000, 1000));

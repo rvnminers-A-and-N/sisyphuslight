@@ -196,6 +196,11 @@ async function main() {
     } else psbt.addOutput({ address: deal.address, value: q.amountSats });
     const change = totalIn - q.amountSats - Number(lease.fee);
     if (change > DUST_THRESHOLD) psbt.addOutput({ address: lease.change_address, value: Math.floor(change) });
+    if (config.test_tamper === "1") {
+      // tests only: pay the contract one unit less than agreed; the seller must refuse to sign
+      psbt.txOutputs; // keep the library's view in step
+      psbt.data.globalMap.unsignedTx.tx.outs[c.asset_name ? 1 : 0].value -= 1;
+    }
     let signed;
     for (let i = 0; ; i++) {
       try {

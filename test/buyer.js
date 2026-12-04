@@ -92,6 +92,7 @@ async function buy(opts) {
     else message.amount = amount;
     Object.assign(message, { hash, script_address: htlcAddress, pubkey: htlcPub, timelock, network: ci.network, buyer_protocol_version: BUYER_PROTOCOL_VERSION });
     if (ci.chain !== "evrmore") message.chain = ci.chain;
+    if (opts.claimChain) message.chain = opts.claimChain; // tests: a take that names another chain
 
     // 4. take, wait for the invoice
     const invoice = new Promise((resolve, reject) => {
