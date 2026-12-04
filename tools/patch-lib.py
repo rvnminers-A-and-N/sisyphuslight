@@ -5,9 +5,9 @@ The upstream bundle (EvrLight_buyer/evrmorejs-lib.js) knows only the Evrmore net
 "evr" in seven places. This adds the Ravencoin networks, takes the marker from the network (network.assetMarker),
 and passes the network through address.toOutputScript, which upstream drops. Upstream's transfer scripts carry a
 stray 0x13 byte before the marker (c0 12 13 "evrt" ... instead of c0 11 "evrt" ...); both nodes accept it only
-through the OP_PUSHDATA1 fallback in their asset script parser. The Evrmore networks keep that byte
-(assetPad: true) so scripts stay byte-identical with EvrLight's live sellers; the Ravencoin networks write the
-canonical form."""
+through the OP_PUSHDATA1 fallback in their asset script parser, and a node with assets_v2 refuses it
+(bad-asset-v2-envelope). Every network here writes the canonical form; a network object with assetPad: true writes
+upstream's bytes, for a swapservice that has to match an unmodified EvrLight seller."""
 import re, sys
 
 src = open(sys.argv[1]).read()
@@ -25,7 +25,7 @@ sub('exports.evrmoreRegtest = exports.evrmoreTestnet = exports.evrmore = exports
     'exports.ravencoinRegtest = exports.ravencoinTestnet = exports.ravencoin = exports.evrmoreRegtest = exports.evrmoreTestnet = exports.evrmore = exports.testnet')
 for name in ('evrmore', 'evrmoreTestnet', 'evrmoreRegtest'):
     sub(f'      exports.{name} = {{\n',
-        f'      exports.{name} = {{\n        assetMarker: "evr",\n        assetPad: true,\n')
+        f'      exports.{name} = {{\n        assetMarker: "evr",\n')
 rvn = '''      exports.ravencoin = {
         assetMarker: "rvn",
         messagePrefix: "\\x16Raven Signed Message:\\n",

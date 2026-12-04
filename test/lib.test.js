@@ -26,7 +26,7 @@ test("addresses on every network", () => {
   }
 });
 
-test("asset locks: canonical on Ravencoin, EvrLight's padded form on Evrmore", () => {
+test("asset locks: canonical on both chains, EvrLight's padded form on request", () => {
   for (const v of evrlight) {
     const asset = { name: "GOLD", amount: 500000000 };
     const rvn = lib.address.toOutputScript(v.addresses.regtest, lib.networks.ravencoinRegtest, asset);
@@ -34,9 +34,9 @@ test("asset locks: canonical on Ravencoin, EvrLight's padded form on Evrmore", (
     const evr = lib.address.toOutputScript(v.addresses.regtest, lib.networks.evrmoreRegtest, asset);
     // c0 11 "evrt"... is canonical; upstream writes c0 12 13 "evrt"...
     const canon = v.asset_locks.evr, pad = canon.replace("c011657672", "c01213657672");
-    assert.strictEqual(evr.toString("hex"), pad);
-    const net = Object.assign({}, lib.networks.evrmoreRegtest, { assetPad: false });
-    assert.strictEqual(lib.address.toOutputScript(v.addresses.regtest, net, asset).toString("hex"), canon);
+    assert.strictEqual(evr.toString("hex"), canon);
+    const net = Object.assign({}, lib.networks.evrmoreRegtest, { assetPad: true });
+    assert.strictEqual(lib.address.toOutputScript(v.addresses.regtest, net, asset).toString("hex"), pad);
   }
 });
 
