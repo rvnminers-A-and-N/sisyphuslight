@@ -5,3 +5,5 @@ seller-lease-state.json
 seller-heartbeat.json
 active-seller-addresses.txt
 /tmp/
+web/*
+!web/server.js

@@ -120,6 +120,60 @@ async function main() {
       log(`PASS ${chain} mismatch: ${err.message}`);
       return;
     }
+    if (ending === "page") {
+      // EvrLight's own buyer page (web/, built by tools/build-web.js) in headless Chromium, behind web/server.js
+      const { chromium } = require("playwright-core");
+      const web = await require("../web/server.js").start({ rpcUrl, rpcUser: "u", rpcPassword: "p" });
+      const base = `http://127.0.0.1:${web.address().port}`;
+      const browser = await chromium.launch();
+      const miner = setInterval(() => mine(1).catch(() => {}), 1500); // the address index shows confirmed outputs only
+      try {
+        const page = await browser.newPage();
+        const alerts = [];
+        page.on("dialog", (d) => { alerts.push(d.message()); log("page alert: " + d.message()); d.dismiss().catch(() => {}); });
+        page.on("pageerror", (e) => log("page error: " + e.message));
+        const q = new URLSearchParams({ chain, network: "regtest", relay: relay.url, rpc: base, buyer_privkey: "random", coin: mode === "asset" ? ASSET : ci.ticker });
+        await page.goto(`${base}/index.html?${q}`);
+        log(`page: ${await page.locator("h2").first().innerText()}`);
+        const row = page.locator("tr", { has: page.locator("td.rate") }).first();
+        await row.waitFor({ timeout: 60000 });
+        log(`page: offer row: ${(await row.innerText()).split("\t").slice(0, 4).join(" | ")}`);
+        await row.click();
+        const want = mode === "asset" ? 5 : 10;
+        await page.fill(".enter_amount", String(want));
+        await page.fill(".enter_address", buyerAddr);
+        await page.click(".finalize_acceptance");
+        // confirm the price, then the secret
+        let invoice = null;
+        for (let i = 0; i < 40 && !invoice; i++) {
+          const ok = page.locator(".custom-confirm-ok");
+          if (await ok.isVisible().catch(() => false)) { await ok.click(); await sleep(300); continue; }
+          const m = (await page.locator(".modal").innerText().catch(() => "")).match(/lnbcrt[0-9a-z]+/);
+          if (m) invoice = m[0];
+          else await sleep(500);
+        }
+        if (!invoice) throw new Error("the page showed no invoice; alerts: " + JSON.stringify(alerts));
+        log(`page: invoice ${invoice.slice(0, 24)}..., paying`);
+        const pr = pay(invoice);
+        const done = page.locator(".modal", { hasText: "Your transaction was a success!" });
+        await done.waitFor({ timeout: 5 * 60 * 1000 });
+        const sweep = (await done.locator("a").first().innerText()).trim();
+        const paid = await pr;
+        if (!paid.preimage) throw new Error("the payment did not settle: " + JSON.stringify(paid));
+        await waitFor("sweep confirmed", async () => (await rpc("getrawtransaction", [sweep, true])).confirmations >= 1, 60000, 500);
+        const got = mode === "asset"
+          ? (await rpc("listmyassets", [ASSET, true]))[ASSET]
+          : (await rpc("getreceivedbyaddress", [buyerAddr, 0]));
+        if (mode === "asset" ? !(got && got.balance >= want) : got < want) throw new Error("the buyer did not receive the purchase: " + JSON.stringify(got));
+        if (alerts.length) throw new Error("the page raised alerts: " + JSON.stringify(alerts));
+        log(`PASS ${chain} ${mode} swap through EvrLight's buyer page: sweep ${sweep}`);
+      } finally {
+        clearInterval(miner);
+        await browser.close();
+        web.close();
+      }
+      return;
+    }
     const r = await buy({ chain, network: "regtest", relays: [relay.url], rpc, pay, address: buyerAddr, amount: mode === "asset" ? 5 : 10, asset: mode === "asset" ? ASSET : "", mine, log: (m) => log("buyer: " + m), skipSweep: ending === "refund" || ending === "tamper" });
     if (ending === "tamper") {
       // the seller refuses the PSBT: nothing is funded and the buyer's payment comes back
