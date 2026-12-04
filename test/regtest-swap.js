@@ -63,7 +63,32 @@ async function main() {
 
     // relay and Lightning
     const relay = await startRelay();
-    const lnSeller = await fakeLnd.startNode("seller"), lnSvc = await fakeLnd.startNode("swapservice"), lnBuyer = await fakeLnd.startNode("buyer");
+    // Lightning: the LND REST stand-in, or LND=docker for real LND nodes on bitcoind regtest
+    let ln, lnConf, invoiceState;
+    if (process.env.LND === "docker") {
+      ln = await require("./lnd-docker.js").start(dir, log);
+      const prevStop = stop;
+      process.on("exit", () => ln.stop());
+      for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { ln.stop(); prevStop(); process.exit(1); });
+      const n = ln.nodes;
+      lnConf = {
+        seller: `lndendpoint=${n.seller.url}\nsellermac=${n.seller.macaroon}\n`,
+        swapservice: `lndendpoint=${n.swapservice.url}\nmacaroon=${n.swapservice.macaroon}\nlnd_tls_cert=${n.swapservice.certPath}\n`,
+      };
+      invoiceState = ln.invoiceState;
+    } else {
+      const lnSeller = await fakeLnd.startNode("seller"), lnSvc = await fakeLnd.startNode("swapservice"), lnBuyer = await fakeLnd.startNode("buyer");
+      lnConf = { seller: `lndendpoint=${lnSeller.url}\nsellermac=abcd\n`, swapservice: `lndendpoint=${lnSvc.url}\nmacaroon=abcd\n` };
+      const urls = { seller: lnSeller.url, swapservice: lnSvc.url };
+      invoiceState = async (role, hash) => (await (await fetch(urls[role] + "/v1/invoice/" + hash)).json()).state;
+      ln = {
+        pay: async (pr) => {
+          await fetch(lnBuyer.url + "/test/pay", { method: "POST", body: JSON.stringify({ payment_request: pr }) });
+          const hash = require("../buyer/bolt11.js").decode(pr).tags.find((t) => t.tagName === "payment_hash").data;
+          return waitFor("buyer payment", async () => { const r = await (await fetch(lnBuyer.url + "/test/payment/" + hash)).json(); return r.state === "IN_FLIGHT" ? undefined : r; }, 15 * 60 * 1000, 500);
+        },
+      };
+    }
 
     // the seller's key and funds
     const ECPair = chains.ecpair();
@@ -90,10 +115,10 @@ async function main() {
     const svcKey = crypto.randomBytes(32).toString("hex");
     const svcPub = require("../lib/nostr.js").publicKey(svcKey);
     const common = `chain=${chain}\nnetwork=regtest\nrpc_url=${rpcUrl}\nrpc_user=u\nrpc_password=p\nrelay=${relay.url}\n`;
-    fs.writeFileSync(path.join(dir, "swapservice.config"), common + `lndendpoint=${lnSvc.url}\nmacaroon=abcd\nfee_type=percentage\nfee=1\nswapservice_id_key=${svcKey}\npoll_ms=1000\nstatus_file=${path.join(dir, "swapservice-status.json")}\n` + (ending === "tamper" ? "test_tamper=1\n" : ""));
+    fs.writeFileSync(path.join(dir, "swapservice.config"), common + lnConf.swapservice + `fee_type=percentage\nfee=1\nswapservice_id_key=${svcKey}\npoll_ms=1000\nstatus_file=${path.join(dir, "swapservice-status.json")}\n` + (ending === "tamper" ? "test_tamper=1\n" : ""));
     const sellerDir = path.join(dir, "seller");
     fs.mkdirSync(sellerDir);
-    const sellerConf = common + `lndendpoint=${lnSeller.url}\nsellermac=abcd\nmin_amount=1\nmax_amount=100\n` + (mode === "asset" ? `asset_name=${ASSET}\nasset_min_amount=1\nasset_max_amount=50\nasset_evr_bundle_amount=2\n` : "") + `max_aggregate_exposure_evr=1000\nseller_id_key=random\nlease_state_file=seller-lease-state.json\nswapservice_keys=${svcPub}\nmax_paired_swapservices=1\nallow_ephemeral_swapservice=no\nheartbeat_file=seller-heartbeat.json\npoll_scale=0.05\n`;
+    const sellerConf = common + lnConf.seller + `min_amount=1\nmax_amount=100\n` + (mode === "asset" ? `asset_name=${ASSET}\nasset_min_amount=1\nasset_max_amount=50\nasset_evr_bundle_amount=2\n` : "") + `max_aggregate_exposure_evr=1000\nseller_id_key=random\nlease_state_file=seller-lease-state.json\nswapservice_keys=${svcPub}\nmax_paired_swapservices=1\nallow_ephemeral_swapservice=no\nheartbeat_file=seller-heartbeat.json\npoll_scale=0.05\n`;
     fs.writeFileSync(path.join(sellerDir, "seller.config"), sellerConf);
     const out = (name) => fs.openSync(path.join(dir, name + ".log"), "a");
     const svc = spawn("node", [path.join(ROOT, "swapservice/swapservice.js"), path.join(dir, "swapservice.config")], { stdio: ["ignore", out("swapservice"), out("swapservice")] });
@@ -106,11 +131,7 @@ async function main() {
 
     // the buyer
     const buyerAddr = await rpc("getnewaddress");
-    const pay = async (pr) => {
-      await fetch(lnBuyer.url + "/test/pay", { method: "POST", body: JSON.stringify({ payment_request: pr }) });
-      const hash = require("../buyer/bolt11.js").decode(pr).tags.find((t) => t.tagName === "payment_hash").data;
-      return waitFor("buyer payment", async () => { const r = await (await fetch(lnBuyer.url + "/test/payment/" + hash)).json(); return r.state === "IN_FLIGHT" ? undefined : r; }, 15 * 60 * 1000, 500);
-    };
+    const pay = ln.pay;
     if (ending === "mismatch") {
       // a take that names the other chain is refused before any invoice
       const other = chain === "ravencoin" ? "evrmore" : "ravencoin";
@@ -198,8 +219,8 @@ async function main() {
     if (ending === "sweep") {
       const pr = await r.payment;
       if (!pr.preimage || pr.preimage !== r.preimage) throw new Error("the buyer's payment did not settle with its preimage: " + JSON.stringify(pr));
-      await waitFor("seller paid", async () => (await (await fetch(lnSeller.url + "/v1/invoice/" + r.hash)).json()).state === "SETTLED", 60000);
-      await waitFor("swapservice settled", async () => (await (await fetch(lnSvc.url + "/v1/invoice/" + r.hash)).json()).state === "SETTLED", 60000);
+      await waitFor("seller paid", async () => (await invoiceState("seller", r.hash)) === "SETTLED", 60000);
+      await waitFor("swapservice settled", async () => (await invoiceState("swapservice", r.hash)) === "SETTLED", 60000);
       const got = mode === "asset" ? await rpc("listassetbalancesbyaddress", [buyerAddr]) : await rpc("getreceivedbyaddress", [buyerAddr, 1]);
       log("buyer received: " + JSON.stringify(got));
       if (mode === "asset" ? got[ASSET] !== 5 : !(got > 9.9)) throw new Error("the buyer did not receive the purchase");
@@ -210,7 +231,8 @@ async function main() {
       await mine(Math.max(1, r.timelock - h + 2));
       const pr = await waitFor("payment failed", async () => { const x = await Promise.race([r.payment, sleep(500).then(() => null)]); if (!x) await mine(1); return x; }, 180000, 500);
       if (pr.preimage) throw new Error("the payment settled although the buyer never swept");
-      const back = await waitFor("refund", async () => (await rpc("getaddressutxos", [{ addresses: [r.htlcAddress] }])).length === 0, 120000);
+      // the seller refunds 10 blocks past the timelock (TIMELOCK_TRIGGER_BUFFER_BLOCKS); keep the chain moving
+      const back = await waitFor("refund", async () => { if ((await rpc("getblockcount")) < r.timelock + 12) await mine(1); return (await rpc("getaddressutxos", [{ addresses: [r.htlcAddress] }])).length === 0; }, 120000);
       log(`PASS ${chain} ${mode} refund: the seller took the contract back after block ${r.timelock}, payment ${pr.error}; ${back}`);
     }
   } finally {

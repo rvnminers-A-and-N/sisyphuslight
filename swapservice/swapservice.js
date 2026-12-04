@@ -48,7 +48,7 @@ async function main() {
   const rpcUrl = config.rpc_url || (ci.rpcUrl ? ci.rpcUrl + "/rpc/" : "");
   if (!rpcUrl) throw new Error("rpc_url is required on " + ci.name);
   const rpc = noderpc.client(rpcUrl, config.rpc_user, process.env.RPC_PASSWORD || config.rpc_password);
-  const lnd = lndrest.client(config.lndendpoint, process.env.MACAROON || config.macaroon || "");
+  const lnd = lndrest.client(config.lndendpoint, process.env.MACAROON || config.macaroon || "", config.lnd_tls_cert ? fs.readFileSync(config.lnd_tls_cert) : undefined);
   const fee = Number(config.fee);
   const feeType = config.fee_type || "percentage";
   if (!(fee > 0) || !["absolute", "percentage"].includes(feeType)) throw new Error("fee must be > 0 and fee_type absolute or percentage");
