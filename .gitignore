@@ -1,0 +1,7 @@
+node_modules/
+*.log
+seller.env
+seller-lease-state.json
+seller-heartbeat.json
+active-seller-addresses.txt
+/tmp/

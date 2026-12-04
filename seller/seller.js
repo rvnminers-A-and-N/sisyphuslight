@@ -22,7 +22,9 @@ const readline = require("readline");
 
 const axios = require("axios");
 
-const evrmorejs = require("evrmorejs-lib");
+const evrmorejs = require("../lib/evrmorejs-lib.js");
+
+const rvnlightChains = require("../lib/chains.js");
 
 const request = require("request");
 
@@ -100,17 +102,42 @@ var maxPairedSwapservices = Number(config.max_paired_swapservices) || 3;
 
 var maxAggregateExposureSats = Number(config.max_aggregate_exposure_evr) * 1e8;
 
-var network = evrmorejs.networks[config.network === "testnet" ? "evrmoreTestnet" : "evrmore"];
+function fatal(message) {
+    process.stderr.write("seller.js: " + message + "\n");
+    process.exit(1);
+}
 
-var evrRpcPrefix = config.network === "testnet" ? "testnet" : "mainnet";
+// RvnLight: chain=evrmore|ravencoin and network=mainnet|testnet|regtest pick the library network, the Nostr kinds and
+// the node (lib/chains.js). rpc_url points at your own node (with -addressindex); Ravencoin has no public default.
+var chainInfo;
 
-var evrRpcBase = `https://evr-rpc-${evrRpcPrefix}.evrmorecoin.org`;
+try {
+    chainInfo = rvnlightChains.resolve(evrmorejs, config.chain || "evrmore", config.network);
+} catch (e) {
+    fatal(e.message);
+}
 
-var coordinatorAdKind = config.network === "testnet" ? 10046 : 10047;
+var network = chainInfo.lib;
 
-var rpcKind = config.network === "testnet" ? 20044 : 20045;
+var evrRpcUrl = config.rpc_url || (chainInfo.rpcUrl ? chainInfo.rpcUrl + "/rpc/" : "");
 
-var dmKind = config.network === "testnet" ? 4044 : 4045;
+if (!evrRpcUrl) fatal("rpc_url is required on " + chainInfo.name + " " + chainInfo.network + " (your own node, with -addressindex)");
+
+var evrRpcAuth = config.rpc_user ? {
+    username: String(config.rpc_user),
+    password: process.env.RPC_PASSWORD || String(config.rpc_password || "")
+} : {
+    username: "whatever",
+    password: "whatever"
+};
+
+var coordinatorAdKind = chainInfo.kinds.coordinatorAd;
+
+var rpcKind = chainInfo.kinds.rpc;
+
+var dmKind = chainInfo.kinds.dm;
+
+var TICKER = chainInfo.ticker;
 
 var SELLER_PROTOCOL_VERSION = 1;
 
@@ -207,7 +234,10 @@ process.on("unhandledRejection", function(reason) {
     reason && reason.stack;
 });
 
-if (!process.env.EVR_PER_BTC) process.exit(1);
+// The coin's price: COIN_PER_BTC, or EVR_PER_BTC as EvrLight names it (either chain)
+if (process.env.COIN_PER_BTC && !process.env.EVR_PER_BTC) process.env.EVR_PER_BTC = process.env.COIN_PER_BTC;
+
+if (!process.env.EVR_PER_BTC) fatal("COIN_PER_BTC (or EVR_PER_BTC) is required");
 
 var rate_evr_per_btc = Number(process.env.EVR_PER_BTC);
 
@@ -216,7 +246,8 @@ if (!(rate_evr_per_btc > 0)) {
     process.exit(1);
 }
 
-var ASSET_NAME_CHARSET = /^[A-Za-z0-9@$%&*(){}\[\].?:#!_-]+$/;
+// Ravencoin names are upper case: A-Z 0-9 . _ plus / # $ ~ for sub-assets, unique tags, restricted and channels
+var ASSET_NAME_CHARSET = chainInfo.chain === "ravencoin" ? /^[A-Z0-9._\/#$~!]+$/ : /^[A-Za-z0-9@$%&*(){}\[\].?:#!_-]+$/;
 
 var rate_asset_per_btc;
 
@@ -258,7 +289,7 @@ function postData(url, json, headers) {
 }
 
 function evrmoreRpc(method, params, quiet) {
-    var url = `${evrRpcBase}/rpc/`;
+    var url = evrRpcUrl;
     var body = {
         jsonrpc: "2.0",
         id: 1,
@@ -266,10 +297,7 @@ function evrmoreRpc(method, params, quiet) {
         params: params
     };
     var options = {
-        auth: {
-            username: "whatever",
-            password: "whatever"
-        }
+        auth: evrRpcAuth
     };
     if (!quiet) JSON.stringify(params);
     return postData(url, body, options).then(function(reply) {
@@ -306,7 +334,7 @@ async function rpcAnswer(method, params, quiet) {
 
 async function rpcResult(method, params, quiet) {
     var answer = await rpcAnswer(method, params, quiet);
-    if (answer.error) throw new Error("EVR RPC " + method + " failed: " + answer.error.message);
+    if (answer.error) throw new Error(TICKER + " RPC " + method + " failed: " + answer.error.message);
     return answer.result;
 }
 
@@ -378,7 +406,7 @@ async function selectFundingUtxos(amount, assetName, assetAmount) {
             tx_hash: u.tx_hash || u.txid,
             tx_pos: u.tx_pos !== void 0 ? u.tx_pos : u.outputIndex,
             value: u.value !== void 0 ? u.value : u.satoshis,
-            asset: u.assetName === "EVR" || !u.assetName ? "None" : u.assetName
+            asset: u.assetName === "EVR" || u.assetName === TICKER || !u.assetName ? "None" : u.assetName
         };
     });
     var assetSelected = [], totalInAsset;
@@ -399,7 +427,7 @@ async function selectFundingUtxos(amount, assetName, assetAmount) {
     var pass;
     for (pass = 0; pass < 6; pass++) {
         selected = evrmorejs.selectUtxos(utxos, [ {
-            asset: "EVR",
+            asset: "EVR", // the library's name for the coin, on either chain
             amount: target
         } ], DUST_THRESHOLD);
         var estimatedTxSize = selected.length * 148 + assetSelected.length * 148 + 2 * 34 + assetOutputCount * (34 + ASSET_TAIL_MAX_BYTES) + 10;
@@ -425,7 +453,7 @@ async function hasSufficientBalance(req) {
     try {
         if (maxAggregateExposureSats && currentAggregateExposure() + exposureValueEvrSats(req.amount, req.asset_name, req.asset_amount) > maxAggregateExposureSats) return {
             sufficient: false,
-            reason: "this request would push aggregate in-flight exposure over max_aggregate_exposure_evr (" + maxAggregateExposureSats / 1e8 + " EVR)"
+            reason: "this request would push aggregate in-flight exposure over max_aggregate_exposure_evr (" + maxAggregateExposureSats / 1e8 + " " + TICKER + ")"
         };
         await selectFundingUtxos(req.amount, req.asset_name, req.asset_amount);
         return {
@@ -654,10 +682,10 @@ async function leaseUtxos(req) {
         error: "unrecognized refund_pubkey -- must be one this seller previously issued via get_refund_pubkey"
     };
     if ((req.asset_name || "") !== asset_name) return {
-        error: "this seller only sells " + (asset_name || "EVR") + ", not " + (req.asset_name || "EVR")
+        error: "this seller only sells " + (asset_name || TICKER) + ", not " + (req.asset_name || TICKER)
     };
     if (asset_name && Number(req.amount) !== Math.round(asset_evr_bundle_amount * 1e8)) return {
-        error: "EVR bundle amount " + req.amount + " doesn't match this seller's asset_evr_bundle_amount (" + asset_evr_bundle_amount + " EVR)"
+        error: TICKER + " bundle amount " + req.amount + " doesn't match this seller's asset_evr_bundle_amount (" + asset_evr_bundle_amount + " " + TICKER + ")"
     };
     if (!Number.isInteger(req.timelock)) return {
         error: "timelock must be an integer block height"
@@ -669,7 +697,7 @@ async function leaseUtxos(req) {
     if (!req.asset_name) {
         var amountEvr = Number(req.amount) / 1e8;
         if (!(amountEvr >= Number(min_amount)) || !(amountEvr <= Number(max_amount))) return {
-            error: "amount " + amountEvr + " EVR is outside this seller's [" + min_amount + ", " + max_amount + "] EVR range"
+            error: "amount " + amountEvr + " " + TICKER + " is outside this seller's [" + min_amount + ", " + max_amount + "] " + TICKER + " range"
         };
     } else {
         var assetAmountHuman = Number(req.asset_amount) / 1e8;
@@ -678,7 +706,7 @@ async function leaseUtxos(req) {
         };
     }
     if (maxAggregateExposureSats && currentAggregateExposure() + exposureValueEvrSats(req.amount, req.asset_name, req.asset_amount) > maxAggregateExposureSats) return {
-        error: "this request would push aggregate in-flight exposure over max_aggregate_exposure_evr (" + maxAggregateExposureSats / 1e8 + " EVR) -- try again once an existing deal concludes"
+        error: "this request would push aggregate in-flight exposure over max_aggregate_exposure_evr (" + maxAggregateExposureSats / 1e8 + " " + TICKER + ") -- try again once an existing deal concludes"
     };
     var verified_htlc_address;
     try {
@@ -808,7 +836,7 @@ async function signPsbt(req) {
             error: "PSBT's asset-tagged HTLC output does not match the expected asset (" + lease.asset_name + ", " + lease.asset_amount + ")"
         };
         if (evrHtlcOuts.length !== 1 || Number(evrHtlcOuts[0].value) !== lease.amount) return {
-            error: "PSBT does not pay exactly " + lease.amount + " to the leased HTLC address's plain EVR leg"
+            error: "PSBT does not pay exactly " + lease.amount + " to the leased HTLC address's plain " + TICKER + " leg"
         };
         var otherOutputs = outputs.filter(function(o) {
             return o.address !== lease.verified_htlc_address;
@@ -941,9 +969,11 @@ async function getConfig() {
     };
 }
 
+// poll_scale (config, default 1) shortens every wait, for regtest runs where blocks come on demand
+var POLL_SCALE = Number(config.poll_scale) > 0 ? Number(config.poll_scale) : 1;
+
 function waitSomeSeconds(num) {
-    var num = num.toString() + "000";
-    num = Number(num);
+    var num = Number(num) * 1e3 * POLL_SCALE;
     return new Promise(function(resolve, reject) {
         setTimeout(resolve, num);
     });
@@ -1561,7 +1591,9 @@ function parseRelayList(raw) {
     }).filter(Boolean).map(normalizeRelayURL);
 }
 
-var relays = parseRelayList(config.relay);
+var relays = parseRelayList(config.relay || chainInfo.relay);
+
+if (!relays.length) fatal("relay is required on " + chainInfo.name);
 
 var NIP44_VERSION = 2;
 
@@ -1730,7 +1762,7 @@ function browseCoordinatorAds(windowMs) {
             if (!await verifyEvent(event)) return;
             if (seenPubkeys[event.pubkey]) return;
             var content = JSON.parse(event.content);
-            if (content.network !== config.network) return;
+            if (content.network !== config.network || (content.chain || "evrmore") !== chainInfo.chain) return;
             seenPubkeys[event.pubkey] = true;
             ads.push({
                 pubkey: event.pubkey,
@@ -1761,7 +1793,7 @@ function browseCoordinatorAds(windowMs) {
 
 function adAcceptsThisSeller(ad, sellerAssetName) {
     if (!ad.supported_asset_name) return true;
-    if (ad.supported_asset_name === "EVR") return !sellerAssetName;
+    if (ad.supported_asset_name === TICKER) return !sellerAssetName;
     return ad.supported_asset_name === sellerAssetName;
 }
 
@@ -1813,6 +1845,7 @@ async function attemptSendHandshake(swapservicePubkey) {
     var now = Math.floor(Date.now() / 1e3);
     var content = encrypt(sellerNostrPrivkey, swapservicePubkey, JSON.stringify({
         type: "pair_request",
+        chain: chainInfo.chain,
         network: config.network,
         seller_protocol_version: SELLER_PROTOCOL_VERSION
     }));
@@ -2079,6 +2112,7 @@ function writeHeartbeatFile() {
         ts: (new Date).toISOString(),
         started_at: processStartedAt,
         uptime_s: Math.round(process.uptime()),
+        chain: chainInfo.chain,
         network: config.network,
         nostr_pubkey: sellerNostrPubkey,
         evr_address: sellerAddress,

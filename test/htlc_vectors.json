@@ -1,0 +1,135 @@
+{
+ "comment": "HTLC vectors shared by Ravencoin/Evrmore core (src/test/data/htlc_vectors.json, offers_tests) and the Go sisyphus-wallet (htlc/testdata/htlc_vectors.json). Scripts and addresses from sisyphus-wallet htlc/testdata/htlc_vectors_gen.py; claim/refund transactions of the \"go\" vectors from the Go wallet, checked by core with its interpreter and its own signatures. Asset locks: 5 GOLD (500000000 units) on the P2SH script, rvn and evr markers.",
+ "secret": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+ "hash": "ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+ "private_keys": {
+  "recipient": "0e2ed78909c50dc639169ebd60987eb123b76f2a6fb22d69b18b01d1336f6eda",
+  "refund": "0eec72a428a5f33fc2ed2c0dc17a0d0011e6a47d3504b309f8c7a995b0fb10b8"
+ },
+ "recipient_pubkey": "0250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b33",
+ "refund_pubkey": "026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e6",
+ "vectors": [
+  {
+   "template": "sisyphus",
+   "locktime": 1800000000,
+   "lock_kind": "time",
+   "go": true,
+   "script": "6382012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c988210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b33670400d2496bb17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a9141deb79051c753ab73a3ffbf1123721ec264c64d787",
+   "addresses": {
+    "evr-main": "e4phGVAK7eVSpPKjjEyGB69GqaAv4v5Z8Q",
+    "regtest": "2MuyRfnAGxQgZsTpkGscQc8T6J2y1yRfc9Y",
+    "rvn-main": "r8xnok6xR4PjMPWLTpxpirJsihuDRMDfap"
+   },
+   "asset_locks": {
+    "evr": "a9141deb79051c753ab73a3ffbf1123721ec264c64d787c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a9141deb79051c753ab73a3ffbf1123721ec264c64d787c01172766e7404474f4c440065cd1d0000000075"
+   },
+   "claim": {
+    "outpoint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+    "amount": 100000000,
+    "payout_script": "76a91462e74f94bd4ae63cb62367dd76957440bca87fb488ac",
+    "fee_rate_per_kb": 1000000,
+    "dust_relay_fee_per_kb": 3000,
+    "dust_limit": 0,
+    "tx": "0200000001aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01000000e34830450221009a1f3f9b74227d40a04692ebd7e5100cba40c24ff9f27c747431aac227ef25020220653f0e3b8849b4a56ec5c238e7a34cbbfd32f57aa01ff4651fb184f4caa2007001200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20514c766382012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c988210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b33670400d2496bb17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668acfdffffff01581af105000000001976a91462e74f94bd4ae63cb62367dd76957440bca87fb488ac00000000",
+    "fee": 313000
+   },
+   "refund": {
+    "outpoint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1",
+    "amount": 100000000,
+    "payout_script": "76a914da0156422a54ea39f28cb2c71104c45bb102cdc788ac",
+    "fee_rate_per_kb": 1000000,
+    "dust_relay_fee_per_kb": 3000,
+    "dust_limit": 0,
+    "tx": "0200000001aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01000000c1473044022078cb4de2cc53297a91c7e20f3b1753787b5b5dfeafc199e1a01e31ca84a54d20022036fb72b204466492aadc1cebebcc49e86a593887cf3358da74f210bce920a91c01004c766382012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c988210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b33670400d2496bb17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668acfeffffff01409bf105000000001976a914da0156422a54ea39f28cb2c71104c45bb102cdc788ac00d2496b",
+    "fee": 280000
+   }
+  },
+  {
+   "template": "sisyphus",
+   "locktime": 1100,
+   "lock_kind": "height",
+   "go": false,
+   "script": "6382012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c988210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b3367024c04b17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a9143c21712158bbd5626e7570aa865bb1ec69033f1787",
+   "addresses": {
+    "evr-main": "e7aSC5vUrHFzpqRw1izU2Xr4upoUEEh9vY",
+    "regtest": "2MxjAbNvSh3T7suvwZMdcTa9tNHbaCoEFH7",
+    "rvn-main": "rBiXjLs89hAHMqcXkJz2aJ1fnxXmZcmLxE"
+   },
+   "asset_locks": {
+    "evr": "a9143c21712158bbd5626e7570aa865bb1ec69033f1787c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a9143c21712158bbd5626e7570aa865bb1ec69033f1787c01172766e7404474f4c440065cd1d0000000075"
+   }
+  },
+  {
+   "template": "evrlight",
+   "locktime": 1100,
+   "lock_kind": "height",
+   "go": false,
+   "script": "82012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c98763210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b3367024c04b17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a9141560ea68776eb3a8c5d96b221c662aaa5e492f5f87",
+   "addresses": {
+    "evr-main": "e43XsqWUsMaewsXVoNz55TKNak1BBQE1Wv",
+    "regtest": "2MuCGH8WSi7mmzx2WM1dDWVdC3CoH8Ak7Z9",
+    "rvn-main": "r8BdR6T8AmUwUsi6XxyddDUyTsjUXABFCb"
+   },
+   "asset_locks": {
+    "evr": "a9141560ea68776eb3a8c5d96b221c662aaa5e492f5f87c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a9141560ea68776eb3a8c5d96b221c662aaa5e492f5f87c01172766e7404474f4c440065cd1d0000000075"
+   }
+  },
+  {
+   "template": "evrlight",
+   "locktime": 1800000000,
+   "lock_kind": "time",
+   "go": false,
+   "script": "82012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c98763210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b33670400d2496bb17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a9142551cf50de3e858ebbec648768831e73347ed5b287",
+   "addresses": {
+    "evr-main": "e5VpbLPQyURFfXGobDdX3rmkQTMZBfSWkG",
+    "regtest": "2MveYzdPNpEcNibmp8rGfUu5Zrv9f9KGiPq",
+    "rvn-main": "r9dv8bL4GtKYCXTQKod5bcwMHb5rVKTj63"
+   },
+   "asset_locks": {
+    "evr": "a9142551cf50de3e858ebbec648768831e73347ed5b287c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a9142551cf50de3e858ebbec648768831e73347ed5b287c01172766e7404474f4c440065cd1d0000000075"
+   }
+  },
+  {
+   "template": "sisyphus",
+   "locktime": 16,
+   "lock_kind": "height",
+   "go": false,
+   "script": "6382012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c988210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b336760b17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a914f65df1971e3ded3f82bdb902c73678492e7924fb87",
+   "addresses": {
+    "evr-main": "eQZAMWE3SHEp6xvhHdXp1Sr3ggcfWJZSgE",
+    "regtest": "2NFhtkoE1H3RwA3RhqGAxSV9s99QmQa2uPR",
+    "rvn-main": "rUhFtmAgjh96dy7J2DXNZD1eZpLxqFFU19"
+   },
+   "asset_locks": {
+    "evr": "a914f65df1971e3ded3f82bdb902c73678492e7924fb87c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a914f65df1971e3ded3f82bdb902c73678492e7924fb87c01172766e7404474f4c440065cd1d0000000075"
+   }
+  },
+  {
+   "template": "evrlight",
+   "locktime": 500000000,
+   "lock_kind": "time",
+   "go": false,
+   "script": "82012088a820ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c98763210250d4d7393718a0a7cf0d0c759e960339d0bd44541ed6f381ae7f4d4a66148b3367040065cd1db17521026b8b9e27c8e432ca1b7d508af39409a02eaad2d1cd6fc01dc59d3e0d753865e668ac",
+   "p2sh_script": "a914ea79df9add2e8267e0f1bea8d20dd82fbd633d9087",
+   "addresses": {
+    "evr-main": "ePUHho61MBeGLQ4g5VBgcPiYWU88KJnfNr",
+    "regtest": "2NEd2765yBwqPPUZgd7pq3S2MxvvEHhFKkU",
+    "rvn-main": "rTcPF42eebYYsQFGp5BFA9t9PbrRfD2qZC"
+   },
+   "asset_locks": {
+    "evr": "a914ea79df9add2e8267e0f1bea8d20dd82fbd633d9087c0116576727404474f4c440065cd1d0000000075",
+    "rvn": "a914ea79df9add2e8267e0f1bea8d20dd82fbd633d9087c01172766e7404474f4c440065cd1d0000000075"
+   }
+  }
+ ]
+}

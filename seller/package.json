@@ -1,7 +1,7 @@
 {
-  "name": "evrlight-seller",
+  "name": "rvnlight-seller",
   "version": "1.0.0",
-  "description": "EvrLight seller: supplies the Evrmore side of the swap (holds and funds the on-chain EVR/asset HTLC)",
+  "description": "RvnLight/EvrLight seller: supplies the on-chain side of the swap (holds and funds the coin/asset HTLC), on Ravencoin or Evrmore",
   "main": "seller.js",
   "scripts": {
     "start": "node seller.js"
@@ -13,7 +13,6 @@
     "axios": "1.18.1",
     "browserify-cipher": "1.0.1",
     "ecpair": "3.0.1",
-    "evrmorejs-lib": "github:EvrmoreOrg/evrmorejs-lib#dd5947b977dd721f9368a9cbbc7a917aa75bab11",
     "noble-secp256k1": "1.2.14",
     "request": "2.88.2",
     "tiny-secp256k1": "2.2.4",
