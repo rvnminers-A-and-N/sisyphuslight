@@ -71,7 +71,16 @@ async function main() {
     const sellerAddr = lib.payments.p2pkh({ pubkey: Buffer.from(sellerPair.publicKey), network: ci.lib }).address;
     for (let i = 0; i < 4; i++) await rpc("sendtoaddress", [sellerAddr, 150]);
     if (mode === "asset") {
-      await rpc("issue", [ASSET, 1000, sellerAddr, "", 8, true]);
+      if (chain === "ravencoin") {
+        // asset outputs on P2SH come with assets_v2
+        for (let i = 0; i < 20; i++) {
+          const f = (await rpc("getblockchaininfo")).bip9_softforks || {};
+          if (f.assets_v2 && f.assets_v2.status === "active") break;
+          await mine(144);
+        }
+        log("assets_v2: " + JSON.stringify(((await rpc("getblockchaininfo")).bip9_softforks || {}).assets_v2 || null));
+      }
+      await rpc("issue", [ASSET, 1000, "", "", 8, true]);
       await mine(1);
       for (let i = 0; i < 2; i++) await rpc("transfer", [ASSET, 100, sellerAddr]);
     }
